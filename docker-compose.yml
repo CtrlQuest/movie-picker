@@ -1,0 +1,33 @@
+services:
+  movie-picker:
+    build: .
+    container_name: movie-picker
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Inside Docker the tunnel container is another machine on the Docker network, so trust it.
+      TRUST_PROXY: "true"
+      HOST: 0.0.0.0
+      DATA_DIR: /data
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data
+    # Jellyfin running on the host? Use JELLYFIN_URL=http://host.docker.internal:8096 in .env.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # Optional: a named Cloudflare Tunnel. Put TUNNEL_TOKEN in .env, then:
+  #   docker compose --profile tunnel up -d
+  # In the Cloudflare dashboard, point the tunnel's public hostname at http://movie-picker:3000
+  tunnel:
+    image: cloudflare/cloudflared:2026.5.2
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    depends_on:
+      - movie-picker

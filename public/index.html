@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Movie Picker</title>
+  <meta name="description" content="Pull the lever and get three picks from your own Jellyfin or Plex library." />
+  <meta name="theme-color" content="#2a1d8c" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="fonts/big-shoulders-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    // Apply the saved look before first paint so there's no flash of the other one.
+    try {
+      if (JSON.parse(localStorage.getItem('mp_look')) === 'retro') document.documentElement.dataset.look = 'retro';
+    } catch {}
+  </script>
+</head>
+<body>
+  <!-- ===================== SIGN IN ===================== -->
+  <main id="login-view" class="login" hidden>
+    <div class="login-card">
+      <h1 class="wordmark big"><span data-icon="ticket" data-size="30" class="only-modern"></span><span data-icon="cassette-tape" data-size="30" class="only-retro"></span>Movie Picker<span class="video-tag only-retro">Video</span></h1>
+      <p class="lede">Sign in to your media server, pull the lever, and get three picks from your own library.</p>
+
+      <div class="tabs" role="tablist" aria-label="Media server">
+        <button role="tab" class="tab active" data-tab="jellyfin" aria-selected="true">Jellyfin</button>
+        <button role="tab" class="tab" data-tab="plex" aria-selected="false">Plex</button>
+      </div>
+
+      <!-- Jellyfin -->
+      <section class="tab-panel" data-panel="jellyfin">
+        <form id="jf-server-form" class="stack">
+          <label class="field">
+            <span>Server address</span>
+            <input id="jf-url" name="url" type="text" inputmode="url" autocomplete="url" placeholder="http://192.168.1.10:8096" required />
+          </label>
+          <button class="btn primary wide" type="submit">Connect</button>
+        </form>
+
+        <div id="jf-auth" class="stack" hidden>
+          <div class="server-found">
+            <span class="dot ok"></span>
+            <div><b id="jf-server-name"></b><small id="jf-server-meta"></small></div>
+            <button class="link" id="jf-change" type="button">Change</button>
+          </div>
+          <form id="jf-login-form" class="stack">
+            <label class="field"><span>Username</span><input id="jf-user" type="text" autocomplete="username" required /></label>
+            <label class="field"><span>Password</span><input id="jf-pass" type="password" autocomplete="current-password" /></label>
+            <button class="btn primary wide" type="submit">Sign in</button>
+          </form>
+          <div id="jf-qc-wrap" class="qc">
+            <div class="or"><span>or</span></div>
+            <button class="btn ghost wide" id="jf-qc-btn" type="button">Use Quick Connect</button>
+            <div id="jf-qc" class="qc-box" hidden>
+              <small>In Jellyfin, open <b>Settings → Quick Connect</b> on a device that's already signed in and enter:</small>
+              <div class="qc-code" id="jf-qc-code">······</div>
+              <small class="pulse">Waiting for you to approve it…</small>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Plex -->
+      <section class="tab-panel" data-panel="plex" hidden>
+        <div id="plex-start" class="stack">
+          <button class="btn plex wide" id="plex-signin" type="button">Sign in with Plex</button>
+          <small class="muted center">Opens plex.tv in a new window. Your password never touches this app.</small>
+        </div>
+        <div id="plex-wait" class="stack" hidden>
+          <div class="spinner"></div>
+          <p class="center muted">Finish signing in on the Plex window…</p>
+          <a class="link center" id="plex-reopen" href="#" target="_blank" rel="noopener">Window didn't open? Open it here</a>
+        </div>
+        <div id="plex-servers" class="stack" hidden>
+          <p class="muted">Signed in as <b id="plex-user"></b>. Pick a server:</p>
+          <div id="plex-server-list" class="server-list"></div>
+        </div>
+        <details class="manual">
+          <summary>Use a server address and token instead</summary>
+          <form id="plex-manual-form" class="stack">
+            <label class="field"><span>Server address</span><input id="plex-url" type="text" placeholder="http://192.168.1.10:32400" required /></label>
+            <label class="field"><span>X-Plex-Token</span><input id="plex-token" type="password" autocomplete="off" required /></label>
+            <button class="btn ghost wide" type="submit">Connect</button>
+          </form>
+        </details>
+      </section>
+
+      <p class="form-error" id="login-error" role="alert" hidden></p>
+
+      <div class="demo-row">
+        <span>No server handy?</span>
+        <button class="link" id="demo-btn" type="button">Try the demo library</button>
+      </div>
+
+      <p class="disclaimer">
+        Signing in keeps a sign-in token for your media server on the computer that runs this site, so only sign in to a copy run by someone you trust. It stays signed in on this browser only, and signing out deletes it. Movie Picker is an unofficial fan project, not made by or affiliated with Jellyfin, Plex or any video rental chain.
+      </p>
+    </div>
+  </main>
+
+  <!-- ===================== APP ===================== -->
+  <div id="app-view" hidden>
+    <header class="topbar">
+      <div class="wordmark"><span data-icon="ticket" data-size="22" class="only-modern"></span><span data-icon="cassette-tape" data-size="22" class="only-retro"></span>Movie Picker<span class="video-tag only-retro">Video</span></div>
+      <div class="topbar-right">
+        <div class="look-seg" role="radiogroup" aria-label="Look">
+          <button type="button" role="radio" data-look-choice="modern" aria-checked="true" title="Modern look"><span data-icon="sparkles" data-size="15"></span><span class="look-label">Modern</span></button>
+          <button type="button" role="radio" data-look-choice="retro" aria-checked="false" title="90s video store look"><span data-icon="cassette-tape" data-size="15"></span><span class="look-label">Retro</span></button>
+        </div>
+        <div class="server-pill" title="Connected server">
+          <span class="dot ok"></span><span id="server-name"></span><span id="user-name" class="muted"></span>
+        </div>
+        <button class="icon-btn" id="refresh-btn" title="Reload libraries from your server" aria-label="Reload libraries"><span data-icon="refresh-cw"></span></button>
+        <button class="icon-btn" id="sound-btn" aria-label="Sound"></button>
+        <button class="icon-btn" id="logout-btn" title="Sign out" aria-label="Sign out"><span data-icon="log-out"></span></button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <!-- Machine -->
+      <section class="stage" aria-label="Picker">
+        <form id="ask-form" class="ask">
+          <label for="ask" class="ask-label">What are you in the mood for?</label>
+          <div class="ask-row">
+            <input id="ask" type="text" autocomplete="off" enterkeyhint="go" placeholder="a 90s comedy I haven't seen" />
+            <button class="btn ask-go" type="submit" aria-label="Set filters and spin"><span data-icon="arrow-right" data-size="20"></span></button>
+          </div>
+          <div class="ask-hints" id="ask-hints"></div>
+        </form>
+
+        <div class="machine" id="machine">
+          <div class="machine-head">
+            <div class="machine-title">
+              <p class="match-count" id="match-count">Loading your libraries…</p>
+              <p class="active-filters" id="active-filters"></p>
+            </div>
+            <div class="mode-seg" id="mode-seg" role="radiogroup" aria-label="How to pick">
+              <button type="button" role="radio" data-mode="quick" title="One reel, one pick, fast"><span data-icon="zap" data-size="15"></span>Quick</button>
+              <button type="button" role="radio" data-mode="jackpot" title="Three reels line up on one winner"><span data-icon="sparkles" data-size="15"></span>Jackpot</button>
+              <button type="button" role="radio" data-mode="shortlist" title="Three different picks, you choose one"><span data-icon="columns-3" data-size="15"></span>Shortlist</button>
+            </div>
+          </div>
+          <div class="bulbs" aria-hidden="true"></div>
+          <div class="reels" id="reels"></div>
+          <div class="bulbs" aria-hidden="true"></div>
+          <div class="machine-empty" id="machine-empty" hidden>
+            <p>Nothing in your libraries matches all of that.</p>
+            <button class="btn ghost small" id="empty-reset" type="button">Clear filters</button>
+          </div>
+          <div class="controls">
+            <button class="spin" id="spin-btn" type="button"><span data-icon="dices" data-size="22" class="only-modern"></span><span data-icon="play" data-size="22" class="only-retro"></span><span class="spin-label">Spin</span></button>
+            <p class="spin-hint" id="spin-hint"></p>
+          </div>
+        </div>
+
+        <section class="counter retro-section" id="counter" aria-labelledby="counter-title">
+          <div class="counter-head">
+            <div>
+              <h2 class="counter-title" id="counter-title">Pick a ticket</h2>
+              <p class="counter-sub" id="counter-sub">Every ticket hides a different title. No peeking.</p>
+            </div>
+            <button class="btn ghost small" id="redeal-btn" type="button"><span data-icon="refresh-cw" data-size="15"></span>Shuffle tickets</button>
+          </div>
+          <div class="slips" id="slips"></div>
+          <div class="counter-empty" id="counter-empty" hidden>
+            <p>Nothing on the shelves matches all of that.</p>
+            <button class="btn ghost small" id="counter-reset" type="button">Clear filters</button>
+          </div>
+        </section>
+
+        <section class="pick" id="pick" aria-live="polite" hidden>
+          <article class="pick-card" id="pick-card">
+            <div class="pick-backdrop" id="pick-backdrop"></div>
+            <div class="pick-inner">
+              <div class="pick-poster" id="pick-poster" role="img" aria-label=""></div>
+              <div class="pick-body">
+                <h2 class="pick-title" id="pick-title"></h2>
+                <p class="pick-meta" id="pick-meta"></p>
+                <div class="chips small" id="pick-genres"></div>
+                <p class="pick-tagline" id="pick-tagline"></p>
+                <p class="pick-overview" id="pick-overview"></p>
+                <div class="episode" id="pick-episode" hidden></div>
+                <div class="pick-actions">
+                  <a class="btn primary" id="pick-play" target="_blank" rel="noopener"><span data-icon="play" data-size="16"></span><span id="pick-play-label">Watch</span></a>
+                  <button class="btn primary" id="pick-choose" type="button" hidden><span data-icon="check" data-size="16"></span>Choose this one</button>
+                  <button class="btn ghost" id="pick-episode-btn" type="button" hidden><span data-icon="dices" data-size="16"></span><span>Random episode</span></button>
+                  <button class="btn ghost" id="pick-nope" type="button" title="Drop it from the draw and re-spin this reel"><span data-icon="x" data-size="16"></span>Not this one</button>
+                </div>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section class="history" id="history-wrap" hidden>
+          <div class="history-head"><h3>Recently chosen</h3><button class="link" id="history-clear" type="button">Clear</button></div>
+          <div class="history-list" id="history"></div>
+        </section>
+
+        <section class="shelves retro-section" id="shelves" aria-labelledby="shelves-title">
+          <div class="shelves-head">
+            <h2 class="shelves-title" id="shelves-title">Browse the shelves</h2>
+            <p class="shelves-count" id="shelves-count"></p>
+          </div>
+          <div class="shelf-list" id="shelf-list"></div>
+        </section>
+      </section>
+
+      <!-- Filters -->
+      <aside class="panel" aria-label="Filters">
+        <div class="group">
+          <div class="group-head">
+            <h3>Libraries</h3>
+            <button class="link small-link" id="libs-edit" type="button" aria-expanded="false" aria-controls="lib-editor">Hide libraries</button>
+          </div>
+          <div class="chips" id="libraries"></div>
+          <p class="lib-note" id="libs-hidden-note" hidden></p>
+          <div class="lib-editor" id="lib-editor" hidden>
+            <p class="lib-note">Hidden libraries never appear here or on the reels, on any device signed in to this account.</p>
+            <ul class="lib-list" id="lib-editor-list"></ul>
+          </div>
+        </div>
+
+        <div class="group">
+          <h3>Pick from</h3>
+          <div class="segmented" id="type-seg">
+            <button type="button" data-type="any" class="active">Anything</button>
+            <button type="button" data-type="movie"><span data-icon="film" data-size="15"></span>Films</button>
+            <button type="button" data-type="show"><span data-icon="tv" data-size="15"></span>TV</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <h3>Theme</h3>
+          <div class="themes" id="themes"></div>
+          <button class="link more" id="themes-more" type="button" hidden>Show all themes</button>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <h3>Genres</h3>
+            <div class="mini-seg" id="genre-mode" title="With several genres picked, match any of them or all of them">
+              <button type="button" data-mode="any" class="active">any</button><button type="button" data-mode="all">all</button>
+            </div>
+          </div>
+          <div class="chips genres" id="genres"></div>
+          <button class="link more" id="genres-more" type="button" hidden>Show all genres</button>
+        </div>
+
+        <div class="group">
+          <h3>Released</h3>
+          <div class="chips" id="decades"></div>
+          <div class="year-range">
+            <input type="number" id="year-from" placeholder="From" min="1900" max="2100" inputmode="numeric" aria-label="Released from year" />
+            <span>to</span>
+            <input type="number" id="year-to" placeholder="To" min="1900" max="2100" inputmode="numeric" aria-label="Released up to year" />
+          </div>
+        </div>
+
+        <div class="group">
+          <h3>More</h3>
+          <label class="switch">
+            <input type="checkbox" id="unwatched" /><span class="track"></span>
+            <span>Only things I haven't watched</span>
+          </label>
+          <label class="row-field">
+            <span>Minimum rating</span>
+            <select id="min-rating">
+              <option value="0">Any</option>
+              <option value="6">6 and up</option>
+              <option value="7">7 and up</option>
+              <option value="8">8 and up</option>
+            </select>
+          </label>
+          <label class="row-field">
+            <span>Film length</span>
+            <select id="max-runtime">
+              <option value="0">Any length</option>
+              <option value="90">Under 1h 30m</option>
+              <option value="105">Under 1h 45m</option>
+              <option value="120">Under 2h</option>
+              <option value="150">Under 2h 30m</option>
+            </select>
+          </label>
+        </div>
+
+        <button class="btn ghost wide" id="reset-btn" type="button"><span data-icon="rotate-ccw" data-size="16"></span>Clear filters</button>
+      </aside>
+    </div>
+
+    <footer class="site-foot">
+      <details>
+        <summary>About &amp; privacy</summary>
+        <div class="site-foot-body">
+          <p>Movie Picker is an unofficial fan project. It isn't made by or affiliated with Jellyfin, Plex, Cloudflare, or any video rental chain, past or present. Film and TV artwork and details come from your own media server.</p>
+          <p>Your sign-in belongs to this browser only. Other people using this site can't see it or use it. The computer running the site stores a token for your media server so it can fetch your libraries, plus your hidden-libraries setting. Your recent picks, look and sound settings stay in this browser. <b>Sign out</b> (top right) deletes the token and ends your session on the media server too.</p>
+          <p>Provided as is, with no warranty. See the MIT licence in the project's repository.</p>
+        </div>
+      </details>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
