@@ -159,8 +159,7 @@ Movie Picker is an unofficial fan project. It is not made by, endorsed by or aff
 
 - Icons: [Lucide](https://lucide.dev) (ISC licence).
 - Fonts (SIL Open Font Licence, self-hosted): [Big Shoulders](https://fonts.google.com/specimen/Big+Shoulders+Display) by Patric King, [Bungee](https://fonts.google.com/specimen/Bungee) by David Jonathan Ross, [VT323](https://fonts.google.com/specimen/VT323) by Peter Hull.
-- UI design guided by [Emil Kowalski's skills](https://github.com/emilkowalski/skills) and [Impeccable](https://github.com/pbakaus/impeccable).
-- Full licence texts for the bundled fonts and icons are in [`licenses/`](licenses/).
+
 
 ## License
 
